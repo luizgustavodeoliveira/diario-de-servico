@@ -32,7 +32,7 @@ export function telaServico({ dados, estado, hoje, irPara }, id) {
     }
     const calculo = calcularServico(servico, estado().diariaCentavos);
     const concluido = calculo.situacao === SITUACAO.CONCLUIDO;
-    const acoes = criarAcoes({ dados, servico, calculo, irPara, diariaCentavos: estado().diariaCentavos });
+    const acoes = criarAcoes({ dados, servico, calculo, diariaCentavos: estado().diariaCentavos });
     lembrarAba(calculo.situacao);
     raiz.classList.toggle('tela-com-barra', !concluido);
     raiz.replaceChildren(...[
@@ -229,7 +229,7 @@ function contarDiarias(diarias) {
   return `${formatarQuantidade(diarias * 1000)} ${diarias > 1 ? 'diárias' : 'diária'}`;
 }
 
-function criarAcoes({ dados, servico, calculo, irPara, diariaCentavos }) {
+function criarAcoes({ dados, servico, calculo, diariaCentavos }) {
   const { id } = servico;
   const campoQuantidade = (valor) => ({ nome: 'quantidadeMilesimos', tipo: 'quantidade', rotulo: 'Quantidade', valor });
   const campoValor = (valor) => ({ nome: 'valorUnitarioCentavos', tipo: 'dinheiro', rotulo: 'Valor unitário (R$)', valor });
@@ -345,8 +345,8 @@ function criarAcoes({ dados, servico, calculo, irPara, diariaCentavos }) {
         perigo: true,
       });
       if (!sim) return;
+      // A tela volta para a lista sozinha quando o serviço some (veja "atualizar").
       dados.excluirServico(id);
-      irPara('#/');
       avisar('Serviço excluído.');
     },
   };

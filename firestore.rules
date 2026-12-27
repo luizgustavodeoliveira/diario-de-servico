@@ -1,0 +1,102 @@
+rules_version = '2';
+
+// Só membros da equipe leem e gravam. O que não está liberado aqui é negado.
+// Os limites repetem js/dados/validacao.js: ao mudar um, mude o outro.
+//
+// As regras conferem quem grava e o formato dos dados, mas não impedem gravar
+// em serviço concluído (isso fica na tela). Se impedissem, uma visita feita sem
+// sinal seria perdida caso o outro celular concluísse o serviço nesse meio-tempo.
+service cloud.firestore {
+  match /databases/{banco}/documents {
+
+    function ehMembro(equipeId) {
+      return request.auth != null
+        && request.auth.uid in get(/databases/$(banco)/documents/equipes/$(equipeId)).data.membros;
+    }
+    function nome(valor) {
+      return valor is string && valor.size() > 0 && valor.size() <= 120;
+    }
+    function texto(valor) {
+      return valor is string && valor.size() <= 2000;
+    }
+    function data(valor) {
+      return valor is string && valor.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+    function centavos(valor) {
+      return valor is int && valor >= 0 && valor <= 100000000;
+    }
+    function manteveCriacao() {
+      return request.resource.data.criadoEm == resource.data.criadoEm;
+    }
+
+    match /equipes/{equipeId} {
+      allow read: if request.auth != null && request.auth.uid in resource.data.membros;
+      // Criar, apagar e mudar "membros" só pelo console do Firebase.
+      allow update: if request.auth != null
+        && request.auth.uid in resource.data.membros
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['diariaCentavos'])
+        && centavos(request.resource.data.diariaCentavos);
+
+      match /servicos/{servicoId} {
+        function servicoValido() {
+          let s = request.resource.data;
+          let campos = ['cliente', 'objetivo', 'dataPrevista', 'precoCentavos', 'proximoPasso',
+            'observacoes', 'criadoEm', 'concluidoEm', 'diariaSalvaCentavos'];
+          return s.keys().hasOnly(campos) && s.keys().hasAll(campos)
+            && nome(s.cliente)
+            && nome(s.objetivo)
+            && (s.dataPrevista == null || data(s.dataPrevista))
+            && (s.precoCentavos == null || centavos(s.precoCentavos))
+            && texto(s.proximoPasso)
+            && texto(s.observacoes)
+            && s.criadoEm is int
+            && ((s.concluidoEm == null && s.diariaSalvaCentavos == null)
+              || (data(s.concluidoEm) && centavos(s.diariaSalvaCentavos) && s.precoCentavos != null));
+        }
+        // Impede visita ou material solto, sem serviço.
+        function servicoExiste() {
+          return existsAfter(/databases/$(banco)/documents/equipes/$(equipeId)/servicos/$(servicoId));
+        }
+
+        allow read, delete: if ehMembro(equipeId);
+        allow create: if ehMembro(equipeId) && servicoValido();
+        allow update: if ehMembro(equipeId) && servicoValido() && manteveCriacao();
+
+        match /visitas/{visitaId} {
+          function visitaValida() {
+            let v = request.resource.data;
+            let campos = ['data', 'meiasDiarias', 'feito', 'parou', 'proximoPasso', 'criadoEm'];
+            return v.keys().hasOnly(campos) && v.keys().hasAll(campos)
+              && data(v.data)
+              && v.meiasDiarias is int && v.meiasDiarias in [1, 2]
+              && texto(v.feito)
+              && texto(v.parou)
+              && texto(v.proximoPasso)
+              && v.criadoEm is int;
+          }
+          allow read, delete: if ehMembro(equipeId);
+          allow create: if ehMembro(equipeId) && visitaValida() && servicoExiste();
+          allow update: if ehMembro(equipeId) && visitaValida() && manteveCriacao();
+        }
+
+        match /materiais/{materialId} {
+          function materialValido() {
+            let m = request.resource.data;
+            let campos = ['nome', 'usado', 'quantidadeMilesimos', 'valorUnitarioCentavos', 'extra', 'criadoEm'];
+            return m.keys().hasOnly(campos) && m.keys().hasAll(campos)
+              && nome(m.nome)
+              && m.usado is bool
+              && (m.quantidadeMilesimos == null || (m.quantidadeMilesimos is int
+                && m.quantidadeMilesimos >= 1 && m.quantidadeMilesimos <= 100000000))
+              && (m.valorUnitarioCentavos == null || centavos(m.valorUnitarioCentavos))
+              && m.extra is bool
+              && m.criadoEm is int;
+          }
+          allow read, delete: if ehMembro(equipeId);
+          allow create: if ehMembro(equipeId) && materialValido() && servicoExiste();
+          allow update: if ehMembro(equipeId) && materialValido() && manteveCriacao();
+        }
+      }
+    }
+  }
+}

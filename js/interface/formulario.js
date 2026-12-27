@@ -1,13 +1,17 @@
 // Formulário único do site: monta os campos, lê, valida e mostra os erros.
 //
 // Campo: { nome, tipo, rotulo, valor, obrigatorio, ajuda, maximo, opcoes }
-// Tipos: texto, area, data, dinheiro, quantidade, escolha, marcar
+// Tipos: texto, area, data, dinheiro, quantidade, escolha, marcar, email, senha
+// "aoSalvar" pode devolver promessa; enquanto ela não termina, não há novo envio.
 
 import { ErroDeValidacao, LIMITES } from '../dados/validacao.js';
 import { lerCentavos, lerQuantidade } from '../numeros.js';
 import { botao, el } from './dom.js';
 
 let sequencia = 0;
+
+const TIPO_DO_CONTROLE = { data: 'date', email: 'email', senha: 'password' };
+const PREENCHIMENTO = { email: 'username', senha: 'current-password' };
 
 const TEXTO_INICIAL = {
   dinheiro: (centavos) => (centavos / 100).toFixed(2).replace('.', ','),
@@ -18,8 +22,12 @@ export function criarFormulario({ campos, salvar = 'Salvar', aoSalvar, aoCancela
   const montados = campos.map(montarCampo);
   const erroGeral = el('p', { class: 'erro', role: 'alert' });
 
-  function enviar(evento) {
+  const enviar = el('button', { type: 'submit', class: 'botao botao-primario' }, salvar);
+  let enviando = false;
+
+  async function aoEnviar(evento) {
     evento.preventDefault();
+    if (enviando) return;
     erroGeral.textContent = '';
     const valores = {};
     let primeiroErro = null;
@@ -34,18 +42,26 @@ export function criarFormulario({ campos, salvar = 'Salvar', aoSalvar, aoCancela
       return;
     }
     try {
-      aoSalvar(valores);
+      const resposta = aoSalvar(valores);
+      if (resposta instanceof Promise) {
+        enviando = true;
+        enviar.textContent = 'Aguarde…';
+        await resposta;
+      }
     } catch (erro) {
       if (!(erro instanceof ErroDeValidacao)) throw erro;
       erroGeral.textContent = erro.message;
+    } finally {
+      enviando = false;
+      enviar.textContent = salvar;
     }
   }
 
-  return el('form', { novalidate: true, aosubmit: enviar },
+  return el('form', { novalidate: true, aosubmit: aoEnviar },
     montados.map((campo) => campo.elemento),
     erroGeral,
     el('div', { class: 'acoes' },
-      el('button', { type: 'submit', class: 'botao botao-primario' }, salvar),
+      enviar,
       aoCancelar && botao('Cancelar', 'secundario', aoCancelar)));
 }
 
@@ -92,9 +108,9 @@ function montarCampo(campo) {
   const numerico = campo.tipo === 'dinheiro' || campo.tipo === 'quantidade';
   const controle = el(campo.tipo === 'area' ? 'textarea' : 'input', {
     id,
-    type: campo.tipo === 'area' ? null : campo.tipo === 'data' ? 'date' : 'text',
+    type: campo.tipo === 'area' ? null : TIPO_DO_CONTROLE[campo.tipo] ?? 'text',
     inputmode: numerico ? 'decimal' : null,
-    autocomplete: 'off',
+    autocomplete: PREENCHIMENTO[campo.tipo] ?? 'off',
     maxlength: numerico || campo.tipo === 'data' ? null : campo.maximo ?? LIMITES.texto,
     'aria-required': campo.obrigatorio ? 'true' : null,
     'aria-describedby': descricao,
@@ -116,7 +132,8 @@ function montarCampo(campo) {
 }
 
 function lerTexto(controle, { tipo, obrigatorio }) {
-  const texto = controle.value.trim();
+  // Espaço pode fazer parte da senha.
+  const texto = tipo === 'senha' ? controle.value : controle.value.trim();
   // Data digitada pela metade chega como texto vazio; só o navegador sabe que há erro.
   if (controle.validity.badInput) return { erro: 'Data inválida.' };
   if (!texto) {

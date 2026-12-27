@@ -36,6 +36,16 @@ test('visita antiga lançada depois não troca o próximo passo', () => {
   assert.equal(achar(id).proximoPasso, 'Voltar');
 });
 
+test('editar a última visita só troca o próximo passo se esse campo mudar', () => {
+  const id = criar();
+  const visitaId = dados.registrarVisita(id, VISITA);
+  dados.atualizarServico(id, { proximoPasso: 'Combinado por telefone' });
+  dados.atualizarVisita(id, visitaId, { ...VISITA, feito: 'Texto corrigido' });
+  assert.equal(achar(id).proximoPasso, 'Combinado por telefone');
+  dados.atualizarVisita(id, visitaId, { ...VISITA, proximoPasso: 'Outro' });
+  assert.equal(achar(id).proximoPasso, 'Outro');
+});
+
 test('registros de um serviço não afetam outro, mesmo com o mesmo cliente', () => {
   const a = criar({ precoCentavos: 50_000 });
   const b = criar({ precoCentavos: 70_000 });

@@ -17,6 +17,7 @@ coverage/
 *.log
 .firebase/
 emulator-data/
+*-debug.log
 
 # Sistema e editor
 .DS_Store

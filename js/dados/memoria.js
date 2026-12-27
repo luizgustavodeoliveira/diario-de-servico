@@ -1,6 +1,6 @@
 // Camada de dados da demonstração: tudo em memória, sem rede.
 //
-// Interface comum às duas implementações (a do Firebase chega na etapa 3):
+// Interface comum às duas implementações (a real está em firebase.js):
 //   observar(aoMudar) -> cancelar    aoMudar recebe { diariaCentavos, servicos }
 //   definirDiaria(centavos)
 //   criarServico(campos) -> id       atualizarServico(id, campos)
@@ -13,9 +13,11 @@
 // Nenhum método devolve promessa: a tela é liberada na hora, sem esperar servidor.
 
 import { hojeEmSaoPaulo } from '../datas.js';
-import { podeConcluir, ultimaVisita } from '../servicos.js';
 import {
-  ErroDeValidacao, mudancasMaterial, mudancasServico, mudancasVisita,
+  achar, acharAberto as acharAbertoEm, exigirQuePossaConcluir, mudaProximoPasso,
+} from './operacoes.js';
+import {
+  mudancasMaterial, mudancasServico, mudancasVisita,
   novaVisita, novoMaterial, novoServico, validarDiaria,
 } from './validacao.js';
 
@@ -33,19 +35,7 @@ export function criarDadosEmMemoria(inicial, { hoje = hojeEmSaoPaulo } = {}) {
     for (const aoMudar of observadores) aoMudar(copia());
   }
 
-  function achar(lista, id) {
-    const item = lista.find((candidato) => candidato.id === id);
-    if (!item) throw new ErroDeValidacao('Registro não encontrado.');
-    return item;
-  }
-
-  function acharAberto(id) {
-    const servico = achar(estado.servicos, id);
-    if (servico.concluidoEm) {
-      throw new ErroDeValidacao('Serviço concluído. Use "Reabrir serviço" para corrigir.');
-    }
-    return servico;
-  }
+  const acharAberto = (id) => acharAbertoEm(estado.servicos, id);
 
   function remover(lista, id) {
     lista.splice(lista.indexOf(achar(lista, id)), 1);
@@ -85,9 +75,7 @@ export function criarDadosEmMemoria(inicial, { hoje = hojeEmSaoPaulo } = {}) {
 
     concluirServico(id) {
       const servico = acharAberto(id);
-      if (!podeConcluir(servico)) {
-        throw new ErroDeValidacao('Para concluir, registre uma visita e defina o preço.');
-      }
+      exigirQuePossaConcluir(servico);
       servico.concluidoEm = hoje();
       servico.diariaSalvaCentavos = estado.diariaCentavos;
       avisar();
@@ -108,20 +96,18 @@ export function criarDadosEmMemoria(inicial, { hoje = hojeEmSaoPaulo } = {}) {
     registrarVisita(servicoId, campos) {
       const servico = acharAberto(servicoId);
       const visita = { ...novaVisita(campos), id: novoId(), criadoEm: agora() };
+      if (mudaProximoPasso(servico, visita)) servico.proximoPasso = visita.proximoPasso;
       servico.visitas.push(visita);
-      // Uma visita antiga lançada depois não troca o próximo passo atual.
-      if (ultimaVisita(servico) === visita) servico.proximoPasso = visita.proximoPasso;
       avisar();
       return visita.id;
     },
 
     atualizarVisita(servicoId, id, campos) {
       const servico = acharAberto(servicoId);
-      const visita = achar(servico.visitas, id);
-      Object.assign(visita, mudancasVisita(campos));
-      if ('proximoPasso' in campos && ultimaVisita(servico) === visita) {
-        servico.proximoPasso = visita.proximoPasso;
-      }
+      const atual = achar(servico.visitas, id);
+      const visita = { ...atual, ...mudancasVisita(campos) };
+      if (mudaProximoPasso(servico, visita)) servico.proximoPasso = visita.proximoPasso;
+      Object.assign(atual, visita);
       avisar();
     },
 

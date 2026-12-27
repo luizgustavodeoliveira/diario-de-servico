@@ -50,9 +50,9 @@ export function focar(chave) {
 }
 
 let relogioDoAviso;
-export function avisar(mensagem) {
+export function avisar(mensagem, duracao = 4000) {
   const aviso = document.getElementById('aviso');
   aviso.textContent = mensagem;
   clearTimeout(relogioDoAviso);
-  relogioDoAviso = setTimeout(() => { aviso.textContent = ''; }, 4000);
+  relogioDoAviso = setTimeout(() => { aviso.textContent = ''; }, duracao);
 }

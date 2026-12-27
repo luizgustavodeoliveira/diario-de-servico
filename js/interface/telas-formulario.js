@@ -105,22 +105,40 @@ export function telaVisita({ dados, estado, hoje, irPara }, servicoId, visitaId)
     visita && el('div', { class: 'acoes' }, botao('Excluir visita', 'perigo', excluir, { foco: 'excluir' })));
 }
 
-export function telaConfiguracoes({ dados, estado }) {
-  return tela('Configurações', el('section', { class: 'cartao' }, criarFormulario({
-    campos: [{
-      nome: 'diaria', tipo: 'dinheiro', rotulo: 'Valor da diária da equipe (R$)',
-      valor: estado().diariaCentavos, obrigatorio: true,
-      ajuda: 'Vale para os serviços abertos. Os concluídos mantêm a diária da época.',
-    }],
-    aoSalvar: ({ diaria }) => {
-      dados.definirDiaria(diaria);
-      avisar('Diária salva.');
-    },
-  })));
+export function telaConfiguracoes({ dados, estado, conta }) {
+  return tela('Configurações',
+    el('section', { class: 'cartao' }, criarFormulario({
+      campos: [{
+        nome: 'diaria', tipo: 'dinheiro', rotulo: 'Valor da diária da equipe (R$)',
+        valor: estado().diariaCentavos, obrigatorio: true,
+        ajuda: 'Vale para os serviços abertos. Os concluídos mantêm a diária da época.',
+      }],
+      aoSalvar: ({ diaria }) => {
+        dados.definirDiaria(diaria);
+        avisar('Diária salva.');
+      },
+    })),
+    conta && el('section', { class: 'cartao' },
+      el('h2', {}, 'Conta'),
+      el('p', {}, conta.email),
+      el('div', { class: 'acoes' }, botao('Sair', 'secundario', conta.sair))));
 }
 
-export function telaEntrar() {
+export function telaEntrar({ entrar }) {
+  if (!entrar) {
+    return tela('Entrar',
+      el('p', {}, 'O acesso com conta ainda não foi configurado. Por enquanto, use a demonstração.'),
+      el('p', {}, el('a', { class: 'link-toque', href: '#/' }, 'Voltar para a demonstração')));
+  }
   return tela('Entrar',
-    el('p', {}, 'O acesso com conta ainda não está disponível. Por enquanto, use a demonstração.'),
+    el('p', { class: 'suave' }, 'Acesso só para a equipe. As contas são criadas por quem administra.'),
+    criarFormulario({
+      campos: [
+        { nome: 'email', tipo: 'email', rotulo: 'E-mail', obrigatorio: true, maximo: 254 },
+        { nome: 'senha', tipo: 'senha', rotulo: 'Senha', obrigatorio: true },
+      ],
+      salvar: 'Entrar',
+      aoSalvar: ({ email, senha }) => entrar(email, senha),
+    }),
     el('p', {}, el('a', { class: 'link-toque', href: '#/' }, 'Voltar para a demonstração')));
 }
