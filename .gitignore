@@ -1,0 +1,26 @@
+# Anotações de trabalho, só nesta máquina
+prompt.md
+PROGRESSO.md
+
+# Exportações do site: podem conter dados reais de clientes
+diario-de-servico-*.json
+
+# Chaves e segredos
+.env
+.env.*
+*serviceAccount*.json
+*firebase-adminsdk*.json
+
+# Dependências e arquivos gerados
+node_modules/
+coverage/
+*.log
+.firebase/
+emulator-data/
+
+# Sistema e editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.claude/settings.local.json
