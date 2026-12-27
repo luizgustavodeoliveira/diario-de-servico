@@ -3,12 +3,12 @@ import { dadosDaDemonstracao } from './dados/demonstracao.js';
 import { criarDadosEmMemoria } from './dados/memoria.js';
 import { ErroDeValidacao } from './dados/validacao.js';
 import { configuracao } from './firebase-config.js';
-import { fecharDialogos } from './interface/dialogo.js';
+import { confirmar, fecharDialogos } from './interface/dialogo.js';
 import { avisar, botao, el, focar, titulo } from './interface/dom.js';
 import { telaLista } from './interface/tela-lista.js';
 import { telaServico } from './interface/tela-servico.js';
 import {
-  telaConfiguracoes, telaEditarServico, telaEntrar, telaNovoServico, telaVisita,
+  telaConfiguracoes, telaEditarServico, telaEntrar, telaNovoServico, telaSenha, telaVisita,
 } from './interface/telas-formulario.js';
 
 const ROTAS = [
@@ -16,6 +16,7 @@ const ROTAS = [
   [/^#\/novo$/, telaNovoServico],
   [/^#\/configuracoes$/, telaConfiguracoes],
   [/^#\/entrar$/, telaEntrar],
+  [/^#\/senha$/, telaSenha],
   [/^#\/servico\/([\w-]+)$/, telaServico],
   [/^#\/servico\/([\w-]+)\/editar$/, telaEditarServico],
   [/^#\/servico\/([\w-]+)\/visita(?:\/([\w-]+))?$/, telaVisita],
@@ -38,6 +39,7 @@ const contexto = {
   dados: null,
   conta: null,
   entrar: configuracao && entrar,
+  redefinirSenha: configuracao && redefinirSenha,
   estado: () => estadoAtual,
   hoje: hojeEmSaoPaulo,
   irPara,
@@ -99,7 +101,7 @@ function abrirRota() {
   if (rotaAtual === '#/') rolagemDaLista = window.scrollY;
   rotaAnterior = rotaAtual;
   rotaAtual = lerRota();
-  if (contexto.conta && rotaAtual === '#/entrar') {
+  if (contexto.conta && ['#/entrar', '#/senha'].includes(rotaAtual)) {
     irPara('#/');
     return;
   }
@@ -147,13 +149,22 @@ async function conectar() {
   return conexao;
 }
 
-async function entrar(email, senha) {
+async function conectarOuExplicar() {
   try {
     await conectar();
   } catch (erro) {
     console.error(erro);
     throw new ErroDeValidacao('Não foi possível conectar. Confira a internet, recarregue a página e tente de novo.');
   }
+}
+
+async function redefinirSenha(email) {
+  await conectarOuExplicar();
+  await conexao.redefinirSenha(email);
+}
+
+async function entrar(email, senha) {
+  await conectarOuExplicar();
   abrirConta(await conexao.entrar(email, senha));
   irPara('#/');
 }
@@ -166,13 +177,28 @@ function abrirConta(usuario) {
   const dados = conexao.abrirDados(usuario.uid, {
     aoFalhar: (texto) => mostrarRecado({ titulo: 'Sem dados para mostrar', texto, sair }),
     aoRecusar: () => avisar('Uma alteração não foi aceita pelo servidor e foi desfeita. Confira o registro.', 12_000),
+    aoMudarPendencia: mostrarPendencia,
   });
-  function sair() {
+  async function sair() {
+    if (await dados.temPendencias()) {
+      const mesmoAssim = await confirmar({
+        titulo: 'Sair e perder registros?',
+        mensagens: [
+          'Há registros neste aparelho que ainda não foram enviados. Se sair agora, eles serão perdidos.',
+          'Para não perder, cancele e espere a internet voltar.',
+        ],
+        acao: 'Sair e perder',
+        perigo: true,
+      });
+      if (!mesmoAssim) return;
+    }
     dados.encerrar();
-    conexao.sair();
+    mostrarRecado({ titulo: 'Saindo', texto: 'Apagando os dados deste aparelho…' });
+    await conexao.sair();
   }
   contexto.conta = { email: usuario.email, sair };
   usarDados(dados);
+  guardarSdk();
 
   // Saiu, aqui ou em outra aba: recarregar tira os dados da memória.
   conexao.aoMudarUsuario((atual) => {
@@ -181,6 +207,33 @@ function abrirConta(usuario) {
     history.replaceState(null, '', '#/');
     location.reload();
   });
+}
+
+// Com sinal, o envio leva um instante; a espera evita a faixa piscar a cada registro.
+let esperaDaPendencia;
+function mostrarPendencia(ha) {
+  const faixa = document.getElementById('pendencia');
+  clearTimeout(esperaDaPendencia);
+  if (!ha) faixa.textContent = '';
+  else {
+    esperaDaPendencia = setTimeout(() => {
+      faixa.textContent = 'Aguardando internet: há registros só neste aparelho';
+    }, navigator.onLine ? 1500 : 300);
+  }
+}
+
+// No primeiro acesso, o Firebase pode ter sido baixado antes de o service worker
+// assumir a página. Pedir de novo faz a cópia para abrir sem sinal.
+async function guardarSdk() {
+  if (!usaServiceWorker) return;
+  if (!navigator.serviceWorker.controller) {
+    await new Promise((resolver) => {
+      navigator.serviceWorker.addEventListener('controllerchange', resolver, { once: true });
+    });
+  }
+  for (const { name } of performance.getEntriesByType('resource')) {
+    if (name.includes('/firebasejs/')) fetch(name).catch(() => {});
+  }
 }
 
 async function retomarConta() {
@@ -210,6 +263,11 @@ window.addEventListener('hashchange', abrirRota);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) atualizarTela();
 });
+
+// Em "localhost" fica desligado, para quem desenvolve ver a mudança na hora.
+// Para testar o uso sem internet no computador, abra por 127.0.0.1.
+const usaServiceWorker = 'serviceWorker' in navigator && location.hostname !== 'localhost';
+if (usaServiceWorker) navigator.serviceWorker.register('sw.js').catch(console.error);
 
 if (configuracao && localStorage.getItem(CHAVE_CONTA)) retomarConta();
 else iniciarDemonstracao();

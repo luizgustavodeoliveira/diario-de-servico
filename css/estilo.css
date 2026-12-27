@@ -29,7 +29,7 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { scroll-padding-block: 1rem 6.5rem; }
+html { scroll-padding-block: 4.5rem 6.5rem; }
 body {
   margin: 0;
   background: var(--bg);
@@ -66,6 +66,12 @@ h1:focus { outline: none; }
 .link-toque { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; }
 .faixa { background: var(--bg-alt); border-bottom: 1px solid var(--border); font-size: .9375rem; }
 .faixa-conteudo { padding-block: .375rem; }
+.pendencia {
+  position: sticky; top: 0; z-index: 1; padding: .625rem 1rem;
+  background: var(--warning-soft); color: var(--warning);
+  border-bottom: 1px solid var(--border); font-weight: 600; text-align: center;
+}
+.pendencia:empty { display: none; }
 main { padding-block: 1rem 2rem; }
 .tela { display: grid; gap: 1.25rem; }
 .tela-com-barra { padding-bottom: 5.5rem; }

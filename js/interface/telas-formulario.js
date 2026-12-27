@@ -3,6 +3,7 @@
 
 import { LIMITES } from '../dados/validacao.js';
 import { formatarData } from '../datas.js';
+import { baixar, montarExportacao } from '../exportacao.js';
 import { SITUACAO, situacaoDoServico } from '../servicos.js';
 import { confirmar } from './dialogo.js';
 import { avisar, botao, el, titulo } from './dom.js';
@@ -118,6 +119,13 @@ export function telaConfiguracoes({ dados, estado, conta }) {
         avisar('Diária salva.');
       },
     })),
+    el('section', { class: 'cartao' },
+      el('h2', {}, 'Exportar dados'),
+      el('p', {}, 'Baixa um arquivo JSON com todos os serviços, visitas e materiais. Ele contém dados dos clientes: guarde em lugar seguro.'),
+      el('div', { class: 'acoes' }, botao('Exportar dados', 'secundario', () => {
+        baixar(montarExportacao(estado()));
+        avisar('Arquivo gerado.');
+      }))),
     conta && el('section', { class: 'cartao' },
       el('h2', {}, 'Conta'),
       el('p', {}, conta.email),
@@ -140,5 +148,25 @@ export function telaEntrar({ entrar }) {
       salvar: 'Entrar',
       aoSalvar: ({ email, senha }) => entrar(email, senha),
     }),
-    el('p', {}, el('a', { class: 'link-toque', href: '#/' }, 'Voltar para a demonstração')));
+    el('div', {},
+      el('p', {}, el('a', { class: 'link-toque', href: '#/senha' }, 'Esqueci minha senha')),
+      el('p', {}, el('a', { class: 'link-toque', href: '#/' }, 'Voltar para a demonstração'))));
+}
+
+export function telaSenha({ redefinirSenha, irPara }) {
+  if (!redefinirSenha) return null;
+  const resposta = el('p', { role: 'status' });
+  return tela('Esqueci minha senha',
+    el('p', {}, 'Enviaremos um link para você escolher uma senha nova.'),
+    criarFormulario({
+      campos: [{ nome: 'email', tipo: 'email', rotulo: 'E-mail da conta', obrigatorio: true, maximo: 254 }],
+      salvar: 'Enviar link',
+      aoSalvar: async ({ email }) => {
+        resposta.textContent = '';
+        await redefinirSenha(email);
+        resposta.textContent = 'Se este e-mail tiver uma conta, o link chega em alguns minutos. Confira também a caixa de spam.';
+      },
+      aoCancelar: () => irPara('#/entrar'),
+    }),
+    resposta);
 }

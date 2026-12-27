@@ -4,11 +4,12 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import {
   browserLocalPersistence, connectAuthEmulator, indexedDBLocalPersistence, initializeAuth,
-  onAuthStateChanged, signInWithEmailAndPassword, signOut,
+  onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import {
-  collection, connectFirestoreEmulator, deleteDoc, doc, getFirestore, onSnapshot, query,
-  setDoc, updateDoc, where, writeBatch,
+  clearIndexedDbPersistence, collection, connectFirestoreEmulator, deleteDoc, doc,
+  initializeFirestore, onSnapshot, persistentLocalCache, persistentMultipleTabManager, query,
+  setDoc, terminate, updateDoc, waitForPendingWrites, where, writeBatch,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import { hojeEmSaoPaulo } from '../datas.js';
 import {
@@ -26,15 +27,24 @@ const ERROS_DE_LOGIN = {
   'auth/invalid-email': 'E-mail inválido.',
   'auth/user-disabled': 'Esta conta está desativada.',
   'auth/too-many-requests': 'Muitas tentativas. Espere alguns minutos e tente de novo.',
-  'auth/network-request-failed': 'Sem internet. Conecte-se para entrar.',
+  'auth/network-request-failed': 'Sem internet. Conecte-se e tente de novo.',
 };
+
+const traduzir = (erro) =>
+  new ErroDeValidacao(ERROS_DE_LOGIN[erro.code] ?? 'Não foi possível continuar. Tente de novo.');
+
+const esperar = (ms) => new Promise((resolver) => { setTimeout(resolver, ms); });
 
 export function conectar({ emuladores = false, ...configuracao }) {
   const app = initializeApp(configuracao);
   const auth = initializeAuth(app, {
     persistence: [indexedDBLocalPersistence, browserLocalPersistence],
   });
-  const banco = getFirestore(app);
+  auth.languageCode = 'pt-BR';
+  // Guarda no aparelho os dados lidos e as gravações ainda não enviadas.
+  const banco = initializeFirestore(app, {
+    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+  });
   if (emuladores) {
     connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
     connectFirestoreEmulator(banco, '127.0.0.1', 8080);
@@ -49,10 +59,28 @@ export function conectar({ emuladores = false, ...configuracao }) {
       try {
         return (await signInWithEmailAndPassword(auth, email, senha)).user;
       } catch (erro) {
-        throw new ErroDeValidacao(ERROS_DE_LOGIN[erro.code] ?? 'Não foi possível entrar. Tente de novo.');
+        throw traduzir(erro);
       }
     },
-    sair: () => signOut(auth),
+    async redefinirSenha(email) {
+      try {
+        await sendPasswordResetEmail(auth, email);
+      } catch (erro) {
+        // Não revela se o e-mail tem conta.
+        if (erro.code !== 'auth/user-not-found') throw traduzir(erro);
+      }
+    },
+    // Apaga também a cópia local, para os dados não ficarem no aparelho.
+    async sair() {
+      const limpar = terminate(banco).then(() => clearIndexedDbPersistence(banco));
+      // Outra aba aberta pode segurar a limpeza; sair não pode ficar preso nisso.
+      await Promise.race([limpar.catch(console.error), esperar(3000)]);
+      await signOut(auth);
+      // O Firestore deixa aqui marcas de coordenação entre abas.
+      for (const chave of Object.keys(localStorage)) {
+        if (chave.startsWith('firestore_')) localStorage.removeItem(chave);
+      }
+    },
     aoMudarUsuario: (aoMudar) => onAuthStateChanged(auth, aoMudar),
     abrirDados: (uid, avisos) => abrirDados(banco, uid, avisos),
   };
@@ -60,12 +88,29 @@ export function conectar({ emuladores = false, ...configuracao }) {
 
 // aoFalhar(mensagem): não há dados para mostrar.
 // aoRecusar(): o servidor recusou uma gravação que já aparecia na tela.
-function abrirDados(banco, uid, { aoFalhar, aoRecusar }) {
+// aoMudarPendencia(ha): se há registros que ainda não chegaram ao servidor.
+function abrirDados(banco, uid, { aoFalhar, aoRecusar, aoMudarPendencia }) {
   const observadores = new Set();
   const servicos = new Map(); // id -> { campos, visitas: Map, materiais: Map, cancelar }
   const aguardando = new Set(['equipe', 'servicos']);
   let equipe = null; // { id, diariaCentavos }
   let cancelarServicos = () => {};
+  let envio = Promise.resolve(); // termina quando tudo que foi gravado chegou ao servidor
+  let pendente = false;
+
+  function acompanharEnvio() {
+    const este = waitForPendingWrites(banco).then(() => {
+      if (envio !== este) return; // houve gravação mais nova
+      pendente = false;
+      aoMudarPendencia(false);
+    }).catch(() => {}); // a conta foi encerrada antes do envio
+    envio = este;
+    if (!pendente) {
+      pendente = true;
+      aoMudarPendencia(true);
+    }
+  }
+  acompanharEnvio(); // pode haver registros de quando o site foi fechado sem sinal
 
   const listaDeServicos = () => [...servicos.values()].map(({ campos, visitas, materiais }) => ({
     ...campos,
@@ -178,6 +223,7 @@ function abrirDados(banco, uid, { aoFalhar, aoRecusar }) {
       console.error(erro);
       aoRecusar();
     });
+    acompanharEnvio();
   }
 
   function gravarVisita(servico, visita, gravarNoLote) {
@@ -191,6 +237,12 @@ function abrirDados(banco, uid, { aoFalhar, aoRecusar }) {
 
   return {
     encerrar,
+
+    // Dá um instante para um envio em curso terminar antes de responder.
+    async temPendencias() {
+      await Promise.race([envio, esperar(1500)]);
+      return pendente;
+    },
 
     observar(aoMudar) {
       observadores.add(aoMudar);
