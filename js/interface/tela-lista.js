@@ -76,7 +76,7 @@ export function telaLista({ estado, hoje }) {
       el('div', { class: 'linha' },
         titulo('Meus serviços'),
         link('Novo serviço', 'primario', '#/novo')),
-      el('div', { class: 'campo' },
+      el('div', { class: 'campo campo-busca' },
         el('label', { for: 'busca' }, 'Buscar por cliente ou objetivo'), campoBusca),
       el('div', { class: 'abas', role: 'tablist', 'aria-label': 'Situação dos serviços' },
         botoes.map(({ elemento }) => elemento)),

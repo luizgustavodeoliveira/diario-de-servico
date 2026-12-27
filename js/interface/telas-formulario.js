@@ -10,7 +10,7 @@ import { criarFormulario } from './formulario.js';
 
 const tela = (nome, ...conteudo) => ({
   titulo: nome,
-  elemento: el('div', { class: 'tela' }, titulo(nome), ...conteudo),
+  elemento: el('div', { class: 'tela tela-estreita' }, titulo(nome), ...conteudo),
 });
 
 const acharAberto = (estado, id) => estado().servicos.find((servico) =>

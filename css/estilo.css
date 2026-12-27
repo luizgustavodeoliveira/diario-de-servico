@@ -51,7 +51,7 @@ h1:focus { outline: none; }
 .topo { background: var(--surface); border-bottom: 1px solid var(--border); }
 .topo-conteudo, .faixa-conteudo, main {
   width: 100%;
-  max-width: 44rem;
+  max-width: 72rem;
   margin-inline: auto;
   padding-inline: 1rem;
 }
@@ -69,7 +69,9 @@ h1:focus { outline: none; }
 main { padding-block: 1rem 2rem; }
 .tela { display: grid; gap: 1.25rem; }
 .tela-com-barra { padding-bottom: 5.5rem; }
-.tela > *, .cartao > * { min-width: 0; }
+.tela-estreita { width: 100%; max-width: 40rem; margin-inline: auto; }
+.colunas, .coluna { display: grid; gap: 1.25rem; align-content: start; }
+.tela > *, .cartao > *, .colunas > *, .coluna > * { min-width: 0; }
 .cabecalho { display: grid; gap: .5rem; justify-items: start; }
 .linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; }
 .acoes { display: flex; flex-wrap: wrap; gap: .75rem; }
@@ -95,7 +97,7 @@ main { padding-block: 1rem 2rem; }
   padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom));
   background: var(--surface); border-top: 1px solid var(--border);
 }
-.barra-fixa .botao { display: flex; width: 100%; max-width: 42rem; min-height: 3rem; margin-inline: auto; }
+.barra-fixa .botao { display: flex; width: 100%; max-width: 70rem; min-height: 3rem; margin-inline: auto; }
 
 /* Lista */
 .abas { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--border); }
@@ -190,3 +192,26 @@ dialog::backdrop { background: rgba(5, 10, 22, .6); }
 }
 .aviso:empty { display: none; }
 .sem-script { padding: 1rem; }
+
+/* Tablet e computador */
+@media (min-width: 48rem) {
+  .topo-conteudo, .faixa-conteudo, main { padding-inline: 1.5rem; }
+  main { padding-block: 2rem 3rem; }
+  h1 { font-size: 1.875rem; }
+  .campo-busca { max-width: 26rem; }
+  .abas { display: flex; gap: 2rem; }
+  .aba { display: flex; align-items: center; gap: .5rem; min-height: 3rem; padding-inline: .25rem; font-size: 1rem; }
+
+  /* Cartões da mesma linha têm a mesma altura, com os valores alinhados embaixo. */
+  .lista { grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); gap: 1rem; }
+  .lista > li { display: grid; }
+  .cartao-servico { display: flex; flex-direction: column; }
+  .cartao-rodape { margin-top: auto; }
+
+  .barra-fixa { padding-inline: 1.5rem; }
+  .barra-fixa .botao { width: 16rem; }
+}
+@media (min-width: 60rem) {
+  .colunas { grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+  .coluna { gap: 1.5rem; }
+}

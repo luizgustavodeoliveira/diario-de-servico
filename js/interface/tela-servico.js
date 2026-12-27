@@ -37,12 +37,16 @@ export function telaServico({ dados, estado, hoje, irPara }, id) {
     raiz.classList.toggle('tela-com-barra', !concluido);
     raiz.replaceChildren(...[
       cabecalho(servico, calculo.situacao, hoje(), acoes),
-      concluido ? resumoFinal(calculo) : levar(servico, formularioLevar, acoes),
-      !concluido && proximoPasso(servico, acoes),
-      !concluido && valores(servico, calculo, acoes),
-      materiais(servico, concluido, acoes),
-      servico.observacoes && secao('Observações', el('p', { class: 'texto-livre' }, servico.observacoes)),
-      historico(servico, concluido),
+      // No celular as colunas se empilham nesta mesma ordem.
+      el('div', { class: 'colunas' },
+        el('div', { class: 'coluna' },
+          concluido ? resumoFinal(calculo) : levar(servico, formularioLevar, acoes),
+          !concluido && proximoPasso(servico, acoes),
+          !concluido && valores(servico, calculo, acoes)),
+        el('div', { class: 'coluna' },
+          materiais(servico, concluido, acoes),
+          servico.observacoes && secao('Observações', el('p', { class: 'texto-livre' }, servico.observacoes)),
+          historico(servico, concluido))),
       encerramento(servico, concluido, acoes),
       !concluido && el('div', { class: 'barra-fixa' },
         link('Registrar visita', 'primario', `#/servico/${id}/visita`, { foco: 'visita' })),
