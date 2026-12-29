@@ -21,6 +21,7 @@ const S1 = `${EQUIPE}/servicos/s1`;
 let ambiente;
 let visitante;
 let deFora;
+let semEquipe;
 let membro;
 
 before(async () => {
@@ -46,10 +47,15 @@ beforeEach(async () => {
   });
   visitante = ambiente.unauthenticatedContext().firestore();
   deFora = ambiente.authenticatedContext('fora').firestore();
+  semEquipe = ambiente.authenticatedContext('sozinho').firestore();
   membro = ambiente.authenticatedContext('ana').firestore();
 });
 
-for (const [quem, obter] of [['visitante', () => visitante], ['usuário de outra equipe', () => deFora]]) {
+for (const [quem, obter] of [
+  ['visitante', () => visitante],
+  ['usuário de outra equipe', () => deFora],
+  ['usuário sem equipe', () => semEquipe],
+]) {
   test(`${quem} não lê nem grava nada`, async () => {
     const banco = obter();
     for (const caminho of [EQUIPE, S1, `${S1}/visitas/v1`, `${S1}/materiais/m1`]) {
@@ -59,7 +65,9 @@ for (const [quem, obter] of [['visitante', () => visitante], ['usuário de outra
     for (const caminho of ['equipes', `${EQUIPE}/servicos`, `${S1}/visitas`, `${S1}/materiais`]) {
       await assertFails(getDocs(collection(banco, caminho)));
     }
-    await assertFails(getDocs(collectionGroup(banco, 'visitas')));
+    for (const nome of ['servicos', 'visitas', 'materiais']) {
+      await assertFails(getDocs(collectionGroup(banco, nome)));
+    }
     await assertFails(getDocs(query(collection(banco, 'equipes'), where('membros', 'array-contains', 'ana'))));
     await assertFails(setDoc(doc(banco, `${EQUIPE}/servicos/novo`), SERVICO));
     await assertFails(updateDoc(doc(banco, S1), { cliente: 'x' }));
@@ -83,6 +91,9 @@ test('membro lê e grava os dados da própria equipe', async () => {
   await assertSucceeds(getDocs(collection(membro, `${S1}/visitas`)));
   await assertSucceeds(getDocs(collection(membro, `${S1}/materiais`)));
   await assertSucceeds(setDoc(doc(membro, `${EQUIPE}/servicos/s2`), SERVICO));
+  // Mesmos dados que são recusados aos outros: a recusa vem de quem grava, não do formato.
+  await assertSucceeds(setDoc(doc(membro, `${S1}/visitas/nova`), VISITA));
+  await assertSucceeds(setDoc(doc(membro, `${S1}/materiais/novo`), MATERIAL));
   await assertSucceeds(updateDoc(doc(membro, S1), { precoCentavos: 5_000, dataPrevista: '2026-12-31' }));
   await assertSucceeds(updateDoc(doc(membro, S1), { concluidoEm: '2026-03-10', diariaSalvaCentavos: 25_000 }));
   await assertSucceeds(updateDoc(doc(membro, S1), { concluidoEm: null, diariaSalvaCentavos: null }));
